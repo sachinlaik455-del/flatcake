@@ -5,6 +5,7 @@
 Typed client for the FlatCake local service. Context manager, connection lifecycle, runtime registration, metrics, diagnostics, cache inspection.
 
 ```python
+import os
 from flatcake_sdk import FlatCake
 
 with FlatCake() as fc:
@@ -13,7 +14,9 @@ with FlatCake() as fc:
     fc.register_runtime("my-runtime", "dir:...", os.getpid(), "vllm", "0.6.3", 63)
 ```
 
-All methods map to service JSON-line requests over loopback TCP with token auth.
+Each method opens a connection on demand, sends one authenticated JSON-line request over loopback TCP, and closes the connection after the response.
+
+Run the SDK regression tests with `python -m unittest discover -s tests -p validation_python_sdk.py`. They use synthetic responses and do not require a running service.
 
 ## Agent framework adapters (`python/flatcake_agent_adapters.py`)
 
