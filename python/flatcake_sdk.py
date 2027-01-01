@@ -5,12 +5,13 @@ managers, connection lifecycle, runtime registration, project identity,
 metrics, diagnostics, and cache inspection.
 
 Usage:
+    import os
     from flatcake_sdk import FlatCake
 
     with FlatCake() as fc:
         print(fc.status())
         print(fc.kv_cache())
-        fc.register_runtime("my-runtime", name="vllm", version="0.6.3")
+        fc.register_runtime("my-runtime", "dir:...", os.getpid(), "vllm", "0.6.3", 63)
 
 Requires: FlatCake service running (`flatcake serve`). Stdlib only.
 """
@@ -81,19 +82,22 @@ class FlatCake:
 
     def _request(self, body: dict) -> dict:
         self._ensure_connection()
-        body["token"] = self._token
-        line = json.dumps(body) + "\n"
-        self._sock.sendall(line.encode())
-        resp_line = b""
-        while b"\n" not in resp_line:
-            chunk = self._sock.recv(4096)
-            if not chunk:
-                raise FlatCakeError("service closed connection")
-            resp_line += chunk
-        resp = json.loads(resp_line.decode())
-        if "error" in resp:
-            raise FlatCakeError(resp["error"], method=body.get("method", ""))
-        return resp
+        try:
+            body["token"] = self._token
+            line = json.dumps(body, separators=(",", ":")) + "\n"
+            self._sock.sendall(line.encode())
+            resp_line = b""
+            while b"\n" not in resp_line:
+                chunk = self._sock.recv(4096)
+                if not chunk:
+                    raise FlatCakeError("service closed connection")
+                resp_line += chunk
+            resp = json.loads(resp_line.decode())
+            if "error" in resp:
+                raise FlatCakeError(resp["error"], method=body.get("method", ""))
+            return resp
+        finally:
+            self.close()
 
     def close(self):
         if self._sock:
@@ -101,7 +105,6 @@ class FlatCake:
             self._sock = None
 
     def __enter__(self) -> "FlatCake":
-        self._ensure_connection()
         return self
 
     def __exit__(self, *args):
